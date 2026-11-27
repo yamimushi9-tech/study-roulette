@@ -135,6 +135,15 @@ details.card[open]>summary{margin-bottom:10px}
 .settings-link{width:100%;margin:0;border:0;border-radius:0;background:transparent;color:var(--tx)}
 .settings-value{margin-left:auto;min-width:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mu);font-size:13px;font-weight:400}
 .settings-body{padding:0 14px 12px}
+.part-entry{margin-top:8px}
+.part-entry-modes{display:flex;gap:4px;margin-bottom:8px}
+.part-entry-modes button{padding:8px 12px;min-height:44px;font-size:14px}
+.part-entry-modes [data-entry-preset]{margin-inline-start:auto;color:var(--pri);white-space:nowrap}
+.part-entry-modes button[aria-pressed="true"]{background:var(--pri);border-color:var(--pri);color:var(--pt)}
+.part-entry-pair{display:flex;align-items:center;gap:6px}
+.part-entry-pair label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;margin:0;font-weight:400}
+.part-entry-pair input{min-width:0}
+.part-entry .mu{margin:6px 0 0}
 .sn{margin-left:auto;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);transform:translate(-50%,12px);max-width:86%;background:var(--pri);color:var(--pt);padding:10px 18px;border-radius:999px;font-weight:700;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:100;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
@@ -142,6 +151,7 @@ details.card[open]>summary{margin-bottom:10px}
 .bk.pop{animation:pop .38s ease-out}
 #mdl,#hdl,#rdl,#gdl,#cdl,#calendar-day-dialog{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 12vh) 20px 20px;opacity:0;transition:opacity .18s}
 #mdl[hidden],#hdl[hidden],#rdl[hidden],#gdl[hidden],#cdl[hidden],#calendar-day-dialog[hidden]{display:none}
+#mdl{top:0;right:0;bottom:0;left:0;overflow-y:auto}
 #mdl.show,#hdl.show,#rdl.show,#gdl.show,#cdl.show,#calendar-day-dialog.show{opacity:1}
 .mbox{width:100%;max-width:420px;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);transform:translateY(14px) scale(.96);transition:transform .2s}
 #mdl.show .mbox,#hdl.show .mbox,#rdl.show .mbox,#gdl.show .mbox,#cdl.show .mbox,#calendar-day-dialog.show .mbox{transform:none}
@@ -383,9 +393,8 @@ details.pf>summary{cursor:pointer;font-weight:700}
   <div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt">
     <div class="mh"><b id="mt">＋ 教材を追加</b><button id="mx" class="ghost" aria-label="閉じる">✕</button></div>
     <input id="nn" placeholder="教材名（例: 日本史）" maxlength="30">
-    <input id="np" placeholder="各部の問題数（例: 20,20,15）" style="margin-top:8px">
-    <p class="mu" style="margin:8px 0 0">問題数：8,4,6 ／ 通し番号：1-7,8,9-12</p>
-    <p class="mu" id="amsg" style="min-height:20px;margin:6px 0 0"></p>
+    <div id="new-book-parts"></div>
+    <p class="mu" id="amsg" data-entry-message style="min-height:20px;margin:6px 0 0"></p>
     <button id="nadd" class="pri w">追加して切り替える</button>
   </div>
 </div>
@@ -777,6 +786,83 @@ function parseSpec(v){
   }
   return{parts:parts,st:st};
 }
+const MAX_BULK_PARTS=1000;
+function partEntry(id,book){
+  const first=book?.parts[0];
+  const same=book&&!book.st&&Number.isInteger(first)&&first>=1&&first<=999&&book.parts.length<=MAX_BULK_PARTS&&book.parts.every(n=>n===first);
+  const bulk=!book||same;
+  return `<div class="part-entry" data-entry-mode="${bulk?'bulk':'list'}">
+    <div class="part-entry-modes" role="group" aria-label="問題数の入力方法">
+      <button type="button" data-entry-choice="bulk" aria-pressed="${bulk}">一括入力</button>
+      <button type="button" data-entry-choice="list" aria-pressed="${!bulk}">個別入力</button>
+      <button type="button" data-entry-preset aria-label="7問を25回分入力">7問 × 25回</button>
+    </div>
+    <div data-entry-panel="bulk"${bulk?'':' hidden'}>
+      <div class="part-entry-pair">
+        <label><input data-each inputmode="numeric" aria-label="1回あたりの問題数" placeholder="問題数" value="${same?book.parts[0]:''}">問</label>
+        <span aria-hidden="true">×</span>
+        <label><input data-times inputmode="numeric" aria-label="回数" placeholder="回数" value="${same?book.parts.length:''}">回</label>
+      </div>
+      <p class="mu" role="status" data-entry-total>${same?'計'+(book.parts[0]*book.parts.length)+'問':''}</p>
+    </div>
+    <div data-entry-panel="list"${bulk?' hidden':''}>
+      <input id="${id}" data-count-list aria-label="各部の問題数・通し番号" placeholder="8,4,6" value="${bulk?'':esc(specStr(book))}"${bulk?'':' data-own-list'}>
+      <p class="mu">問題数：8,4,6 ／ 通し番号：1-7,8,9-12</p>
+    </div>
+  </div>`;
+}
+function bulkCounts(entry){
+  const integer=selector=>{
+    const text=entry.querySelector(selector).value.normalize('NFKC').trim();
+    return /^\d+$/.test(text)?Number(text):0;
+  };
+  const each=integer('[data-each]'),times=integer('[data-times]');
+  if(each<1||each>999)return {err:'1回あたりの問題数は1〜999で入力してください'};
+  if(times<1||times>MAX_BULK_PARTS)return {err:'回数は1〜'+MAX_BULK_PARTS+'で入力してください'};
+  return {each,times};
+}
+function refreshEntryTotal(entry){
+  const {each,times,err}=bulkCounts(entry);
+  entry.querySelector('[data-entry-total]').textContent=err?'':'計'+(each*times)+'問';
+}
+function readPartEntry(entry){
+  if(entry.dataset.entryMode==='list')return parseSpec(entry.querySelector('[data-count-list]').value);
+  const counts=bulkCounts(entry);
+  return counts.err?counts:{parts:Array(counts.times).fill(counts.each),st:null};
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-entry-choice],[data-entry-preset]');
+  if(!button)return;
+  const entry=button.closest('.part-entry'),preset=button.hasAttribute('data-entry-preset');
+  const mode=preset?'bulk':button.dataset.entryChoice;
+  if(preset){
+    entry.querySelector('[data-each]').value='7';
+    entry.querySelector('[data-times]').value='25';
+  }else if(mode===entry.dataset.entryMode)return;
+  const list=entry.querySelector('[data-count-list]');
+  if(mode==='list'&&!list.hasAttribute('data-own-list')){
+    const counts=bulkCounts(entry);
+    list.value=counts.err?'':Array(counts.times).fill(counts.each).join(',');
+  }
+  if(mode==='bulk'&&!entry.querySelector('[data-times]').value){
+    const spec=parseSpec(list.value);
+    if(!spec.err&&spec.parts.length<=MAX_BULK_PARTS){
+      entry.querySelector('[data-times]').value=spec.parts.length;
+      if(!spec.st&&spec.parts.every(n=>n===spec.parts[0]))entry.querySelector('[data-each]').value=spec.parts[0];
+    }
+  }
+  entry.dataset.entryMode=mode;
+  entry.querySelectorAll('[data-entry-panel]').forEach(el=>{el.hidden=el.dataset.entryPanel!==mode});
+  entry.querySelectorAll('[data-entry-choice]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.entryChoice===mode)));
+  refreshEntryTotal(entry);
+  entry.closest('.mbox,.settings-body').querySelector('[data-entry-message]').textContent='';
+});
+document.addEventListener('input',event=>{
+  const entry=event.target.closest('.part-entry');
+  if(!entry)return;
+  if(event.target.hasAttribute('data-count-list'))event.target.setAttribute('data-own-list','');
+  else refreshEntryTotal(entry);
+});
 const fmt=ms=>{const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 const el=()=>S.act?S.act.ms+(S.act.t0?Date.now()-S.act.t0:0):0;
 const cdList=()=>Object.keys(S.rated).map(Number).filter(n=>S.rated[n]==='C'||S.rated[n]==='D').sort((x,y)=>x-y);
@@ -786,9 +872,8 @@ function setupForm(){
   return `<details class="settings-row" id="book-parts-settings">
     <summary><span>各部の問題数</span><span class="settings-value">${S.parts.length}部・${total()}問</span></summary>
     <div class="settings-body">
-      <input id="tot" aria-label="各部の問題数" value="${esc(specStr(curBook()))}">
-      <p class="mu">問題数：8,4,6 ／ 通し番号：1-7,8,9-12</p>
-      <button id="stot" class="pri w">保存</button><p class="mu" id="smsg"></p>
+      ${partEntry('tot',curBook())}
+      <button id="stot" class="pri w">保存</button><p class="mu" id="smsg" data-entry-message></p>
     </div>
   </details>`;
 }
@@ -1139,7 +1224,7 @@ function setBook(id){
 function pOpen(m){clearTimeout(m._t);m.hidden=false;m.offsetWidth;m.classList.add('show');document.body.style.overflow='hidden'}
 function pClose(m){if(m.hidden)return;m.classList.remove('show');document.body.style.overflow='';clearTimeout(m._t);m._t=setTimeout(()=>{m.hidden=true},180)}
 function openAdd(){
-  $('#nn').value='';$('#np').value='';
+  $('#nn').value='';$('#new-book-parts').innerHTML=partEntry('np');
   const e=$('#amsg');e.textContent='';e.style.color='';
   pOpen($('#mdl'));$('#nn').focus();
 }
@@ -1452,7 +1537,7 @@ $('#hdl').addEventListener('click',e=>{
   else if(b.dataset.h!==undefined){const it=hist()[+b.dataset.h];if(it){cIns(it.r);closeHist()}}
 });
 function addBook(){
-  const n=$('#nn').value.trim(),sp=parseSpec($('#np').value),e=$('#amsg');
+  const n=$('#nn').value.trim(),sp=readPartEntry($('#new-book-parts .part-entry')),e=$('#amsg');
   const bad=t=>{e.textContent=t;e.style.color='var(--D)'};
   if(spinning)return bad('ルーレット中は追加できません');
   if(!n)return bad('教材名を入力してください');
@@ -1473,7 +1558,10 @@ document.addEventListener('keydown',e=>{
     if(calendarDayOpen){e.preventDefault();closeCalendarDay();return}
     closeAdd();closeHist();closeRcfg();closeGreet();closeNote();closeDrawer();closeCalendar();
   }
-  else if(e.key==='Enter'&&(e.target.id==='nn'||e.target.id==='np'))addBook();
+  else if(e.key==='Enter'&&!e.isComposing&&e.target.matches('#mdl input')){
+    if(e.target.hasAttribute('data-each'))$('#mdl [data-times]').focus();
+    else addBook();
+  }
 });
 function delBook(){
   if(S.books.length<2)return;
@@ -2839,7 +2927,7 @@ $('#app').addEventListener('click',e=>{
     S.act=null;undoArm=false;save();render();
   }
   else if(id==='stot'){
-    const sp=parseSpec($('#tot').value);
+    const sp=readPartEntry($('#book-parts-settings .part-entry'));
     if(sp.err)return say('#smsg',sp.err);
     const P=sp.parts,cb=curBook();
     S.parts=P;if(sp.st)cb.st=sp.st;else delete cb.st;
